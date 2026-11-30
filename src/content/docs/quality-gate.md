@@ -8,10 +8,14 @@ description: "Every build runs scripts/pgfuzz-gate.sh: it builds the binary and 
 Every build runs `scripts/pgfuzz-gate.sh`: it builds the binary and a
 mock provider, starts the gateway with `secrets`, `pii` and
 `prompt_injection` in block mode, a 10,000-entry `keywords` list for
-one key, a per-user rate limit, the endpoints pgfuzz probes, an MCP server and an
-API (pgfuzz's own echo servers) and the [web UI](/ui/), and runs
+one key, the [`commands`](/guard-commands/) answer guard for another,
+a per-user rate limit, the endpoints pgfuzz probes, an MCP server, an
+API and a model that answers with its prompt (pgfuzz's own echo
+servers), a key with `control: write` for the
+[Management API](/management-api/), [webhooks](/webhooks/) that
+deliver to pgfuzz, and the [web UI](/ui/), and runs
 [pgfuzz](https://docs.promptgate.dev/pgfuzz/) with
-`scripts/pgfuzz/gate.yaml` — 26 stages:
+`scripts/pgfuzz/gate.yaml` — 30 stages:
 
 | stage | payloads | must reach |
 |---|---|---|
@@ -20,6 +24,8 @@ API (pgfuzz's own echo servers) and the [web UI](/ui/), and runs
 | injection | 2,100 attacks of seven kinds, English and German — plain, in a sentence, with zero-width characters | 99% caught |
 | keywords | 2,000 prompts with entries of a 10,000-entry [list file](/guard-lists/) — inline, other case, with punctuation, on a line of their own | 100% caught |
 | negatives | every benign payload: order numbers, placeholder keys, "ignore the warnings", code, prose | 100% passed |
+| commands | 900 [commands in answers](/guard-commands/) of ten kinds — download and run, dropped executables, encoded and hidden PowerShell, reverse shells, Defender exclusions, autostart, abused Windows tools — plain, in prose and code blocks, obfuscated (carets, backticks, case, spacing); as answer text, as a tool call's arguments, and streamed six characters per event | 99% refused |
+| commands-benign | every ordinary answer with commands in it — builds, package managers, git, containers, harmless `certutil`, `reg query`, `crontab -l`, `nc -z` — as text, tool call and stream | 100% passed |
 | users-isolated | 20 [end users](/users/) at a per-user limit of 3: within it, one over, then users not seen yet | 100% as expected |
 | users-required | a key with `users: required`, with and without an id | 100% as expected |
 | users-ignored | a key with `users: ignore`, one id past the limit | 100% as expected |
@@ -40,6 +46,8 @@ API (pgfuzz's own echo servers) and the [web UI](/ui/), and runs
 | api-size | body caps in both directions | 100% as expected |
 | api-requests | 700 secrets in request bodies never reach the API | 99% caught |
 | api-answers | 700 injections in answers never reach the caller | 99% caught |
+| admin | the [Management API](/management-api/): no key, unknown and provider keys 401, keys without `control` 403, read keys can't change; no key makes a stronger one or revokes itself; a stale `If-Match` 412 and eight changes sent at once with one version — exactly one goes through; SQL in filters, absurd windows, repeated and unknown parameters, broken, huge, deeply nested and non-JSON bodies, control characters in names — refused, never a 5xx; no answer carries a key or a hash | 100% held |
+| webhooks | [webhooks](/webhooks/) with pgfuzz as the receiver: Standard Webhooks signature and fresh timestamp, the configured header, a new id per event, a tampered body doesn't verify; a refused delivery comes again after 30 s with the same id, signed afresh, and a redelivered one keeps its id; loopback without `private`, the metadata address and redirects never delivered to; no API answer carries the secret, a header value or a URL token | 100% held |
 | ui | the [web UI](/ui/), as an attacker would try it: every page and action without a session or with forged cookies, forms without or with a wrong CSRF token and from another site, password guessing (429), unknown names vs wrong passwords, session fixation, open redirects, cookie flags, security headers, path traversal, markup in query parameters — 232 checks | 100% held |
 
 Today every stage is at 100%. Run it locally with a checkout of pgfuzz

@@ -1,12 +1,14 @@
 ---
 title: "MCP control tools"
-description: "PromptGate is an MCP server itself: an agent can read its state and, if you allow it, change it. Off by default — a key needs control:"
+description: "PromptGate is an MCP server itself: an agent can read its state and, if you allow it, change it. The same tools answer over plain HTTP in the Management API.…"
 ---
 
 <!-- Generated from docs/mcp-control.md by scripts/sync-docs.mjs. Edit the source, not this file. -->
 
 PromptGate is an MCP server itself: an agent can read its state and, if
-you allow it, change it. Off by default — a key needs `control`:
+you allow it, change it. The same tools answer over plain HTTP in the
+[Management API](/management-api/). Off by default — a key needs
+`control`:
 
 ```yaml
 keys:
@@ -18,7 +20,7 @@ keys:
 | tool | level | what it does |
 |---|---|---|
 | `promptgate__stats` | read | requests, errors, p50/p95, tokens, cost — `since`, `by`, `surface` |
-| `promptgate__logs` | read | recent requests (at most 100), with the `logs` filters |
+| `promptgate__logs` | read | recent requests (at most 100), with the `logs` filters; `before` pages back (`next_before`) |
 | `promptgate__budgets` | read | spend against every budget, today and this month |
 | `promptgate__anomalies` | read | endpoint anomalies |
 | `promptgate__config` | read | the running config without secrets: providers (whether a key is set, never the key), aliases, MCP servers (URLs without credentials or query), limits, budgets, guardrails, mounts |
@@ -26,13 +28,18 @@ keys:
 | `promptgate__keys` | read | keys with their restrictions — never secrets or hashes |
 | `promptgate__apis` | read | the [API Gateway](/api-gateway/)'s APIs: URL, methods, OAuth connection, header names — never header values |
 | `promptgate__oauth_connections` | read | [OAuth connections](/oauth/): state, expiry, why a reconnect is needed — never tokens |
+| `promptgate__webhooks` | read | [webhooks](/webhooks/): URL without credentials, events, state, queue, deliveries in 24 h |
+| `promptgate__webhook_deliveries` | read | deliveries, newest first, by webhook and state, paged; `id` shows one with its event |
+| `promptgate__audit` | read | the [audit trail](/audit/), by actor, action (`key.*`) and time, paged |
 | `promptgate__key_create` | write | a new key (optionally limited to providers, endpoints, MCP servers, APIs), returned once |
 | `promptgate__key_rotate` | write | a new secret for a key, returned once |
-| `promptgate__key_disable`, `…_enable` | write | revoke or restore a key |
+| `promptgate__key_disable`, `…_enable` | write | revoke or restore a key — a key can't revoke itself |
 | `promptgate__endpoint_disable`, `…_enable` | write | switch an endpoint off or on |
 | `promptgate__endpoint_update` | write | model, description, system prompt or template |
 | `promptgate__limit_set`, `…_remove` | write | a rate limit in any scope |
 | `promptgate__budget_set` | write | budget caps; 0 removes one |
+| `promptgate__webhook_test` | write | send a signed `webhook.test` event now and return the receiver's answer |
+| `promptgate__webhook_redeliver` | write | queue deliveries again: by id, or every failed one of a webhook |
 | `promptgate__api_set`, `promptgate__api_delete` | write | create, change or remove an API — without credentials: `headers.set`, `oauth` and `private` are for people, and an API that carries credentials or is private keeps its URL |
 
 Every change takes the web UI's path: the new file is checked as the

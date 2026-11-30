@@ -53,6 +53,7 @@ setting (`config set limits.providers.openai 50/s`) without opening it. Unknown 
 | `mcp.separator` / `mcp.list_ttl` / `mcp.max_result_bytes` | `__` / `5m` / 4 MiB | tool names `<server>__<tool>`, list cache, largest message from a server or an agent |
 | `mcp.endpoints` | `true` | serve the AI Gateway endpoints as MCP tools `endpoint__<slug>` — see [endpoint tools](/mcp-endpoints/) |
 | `surfaces.api_gateway.mount` | `/api` | where the [API Gateway](/api-gateway/) serves `<mount>/<api>/<path>`; restart to apply |
+| `surfaces.management.mount` | `/control` | where the [Management API](/management-api/) answers (`<mount>/v1/…`); restart to apply |
 | `apis.<name>` | — | HTTP APIs behind the API Gateway: `url`, `oauth`, `methods`, `headers.forward`/`block`/`set`, `timeout`, `max_request_bytes`, `max_response_bytes`, `query`, `retries`, `private`, `forwarded`, `disabled` — see [API Gateway](/api-gateway/) |
 | `security.ssrf.allow` / `security.ssrf.mcp` | `[]` / `false` | exceptions to the [SSRF check](/api-gateway/#ssrf-protection) (IPs, CIDRs, host names); apply it to remote MCP servers too |
 | `oauth.connections.<name>` | — | [OAuth connections](/oauth/): `preset`, `grant`, `client_id`, `client_secret`, `scopes`, `config`, `authorize_url`/`token_url`/`refresh_url`/`revoke_url`, `token_auth`, `pkce`, `params`, `disabled` |
@@ -76,12 +77,13 @@ setting (`config set limits.providers.openai 50/s`) without opening it. Unknown 
 | `users.forward` | `off` | `hashed` or `plain` sets the provider's own user field (OpenAI `safety_identifier` / `user`, Anthropic `metadata.user_id`) — see [end users](/users/#passing-the-user-on-to-the-provider) |
 | `users.passthrough` | `optional` | user policy for requests with a provider key |
 | `logging.store` | `default` | SQLite request log; `default` = `promptgate.db` in the data directory, relative paths are relative to it, `off` disables logging |
-| `logging.bodies` | `false` | also store each request as the provider got it (after guardrails) and its answer, up to 1 MB each — needed by [`replay`](/endpoint-evals/#replay) |
+| `logging.bodies` | `false` | also store each request as the provider got it (after guardrails) and its answer, up to 1 MB each, compressed and [encrypted](#encrypted-request-content) — needed by [`replay`](/endpoint-evals/#replay) |
 | `logging.retention` | `7d` | how long individual request rows are kept |
 | `logging.stats_retention` | `90d` | how long per-minute aggregates are kept (`promptgate stats`, budget history); at least `31d` with monthly budgets |
 | `webhooks.<name>` | — | send [events](/events/) to a URL, signed per Standard Webhooks: `url`, `secret`, `events`, `headers`, `timeout`, `private`, `disabled` — see [webhooks](/webhooks/); needs the request log |
 | `audit.retention` | `0` | delete [audit trail](/audit/) entries older than this, keeping the chain verifiable; `0` keeps them forever; at least `1d` |
 | `logging.console` | `auto` | one line per request on stdout: `auto` (only in a terminal — services stay quiet), `on`, `off`; env `PROMPTGATE_CONSOLE`, flag `--quiet` |
+| `telemetry.otlp.endpoint` | off | OTLP/HTTP collector for traces, metrics and logs, e.g. `http://otel-collector:4318`; `protocol` (`http/protobuf`, `http/json`), `headers`, `traces.enabled` / `sample`, `metrics.enabled` / `interval`, `logs.enabled`; `telemetry.service_name` — see [telemetry](/telemetry/); restart to apply |
 | `metrics.listen` | off | Prometheus endpoint on its own `host:port`; empty or `off` disables it; env `PROMPTGATE_METRICS_LISTEN`, flag `start --metrics` — see [metrics](/metrics/) |
 | `metrics.path` | `/metrics` | path the metrics are served on |
 | `metrics.token` | — | when set, scrapers must send `Authorization: Bearer <token>` |
@@ -159,6 +161,42 @@ entries are dropped (never the request) and a warning is logged.
 Alongside the raw rows the writer keeps per-minute aggregates (counts,
 tokens, cost and latency histograms), which is what `promptgate stats`
 reads. Requests the client abandons are logged with status 499.
+
+### Encrypted request content
+
+With `logging.bodies: true` the log keeps what the provider got and what
+it answered — source code, customer data, internal documents. That
+content is always compressed and encrypted (AES-256-GCM) before it is
+written; there is no switch to store it in plain text. The key is a
+sub-key of PromptGate's secret key (`PROMPTGATE_SECRET_KEY`, or
+`secret.key` next to the config — the same key that seals
+[OAuth tokens](/oauth/) and signs the [audit trail](/audit/)), so a copy
+of `promptgate.db` alone — a backup, a synced folder, a file sent to
+support — reveals none of it. The web UI, `promptgate logs show <id>`
+and `promptgate replay` decrypt it; the `sqlite3` tool shows only the
+metadata.
+
+Content stored before encryption (PromptGate before v0.10) is encrypted
+in the background on the first start, in small batches between requests;
+SQLite then overwrites the pages that held it and empties its journal, so
+no plain text is left in the file. The database and its `-wal` / `-shm`
+files are readable by their owner only (0600, also files an older version
+left 0644); PromptGate warns when others can list the directory, but
+doesn't change a directory it may share with other things. On Windows the
+files keep the user profile's permissions.
+
+Times, status, model, tokens, cost and the [end user](/users/) stay
+readable, so stats, budgets and charts run as fast as before. For the end
+user there is `users.log: hashed`. Compression and encryption happen
+after the answer reached the client, spread over all cores — about
+0.2 ms of CPU for 64 KB of code, which comes out 2–3× smaller.
+
+What it doesn't protect against: someone who can run programs as the
+same user as PromptGate can read the key too. Keep the disk encrypted
+(FileVault, BitLocker), and on shared servers set `PROMPTGATE_SECRET_KEY`
+from a secret store instead of keeping `secret.key` on disk. If the key
+changes, content written with the old one can't be opened any more —
+the rows themselves, with their numbers, stay.
 
 Costs come from a price table built into the binary (generated from
 LiteLLM's public price list, see `tools/genpricing`). The model the

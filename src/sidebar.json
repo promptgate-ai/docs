@@ -60,6 +60,9 @@
         "slug": "guardrails"
       },
       {
+        "slug": "agent-safety"
+      },
+      {
         "slug": "guard-secrets"
       },
       {
@@ -70,6 +73,9 @@
       },
       {
         "slug": "guard-injection"
+      },
+      {
+        "slug": "guard-commands"
       },
       {
         "slug": "guard-token-saver"
@@ -140,6 +146,9 @@
         "slug": "metrics"
       },
       {
+        "slug": "telemetry"
+      },
+      {
         "slug": "events"
       },
       {
@@ -150,6 +159,15 @@
       },
       {
         "slug": "anomalies"
+      },
+      {
+        "slug": "management-api"
+      },
+      {
+        "slug": "management-api-resources"
+      },
+      {
+        "slug": "management-api-actions"
       }
     ]
   },
@@ -167,6 +185,10 @@
       {
         "label": "Latest",
         "slug": "changelog"
+      },
+      {
+        "label": "v0.9",
+        "slug": "changelog/v0-9"
       },
       {
         "label": "v0.8",

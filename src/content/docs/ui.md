@@ -35,9 +35,9 @@ the file is deleted then.
 
 ## Pages
 
-[Dashboard, logs, cost, endpoints, MCP servers, playground, evals, keys,
-policies, prices, the config file editor, the audit trail and
-settings](/ui-pages/), and [APIs and OAuth connections](/ui-apis/)
+[Dashboard, logs, cost, webhooks, endpoints, MCP servers, playground,
+evals, keys, policies, prices, the config file editor, the audit trail
+and settings](/ui-pages/), and [APIs and OAuth connections](/ui-apis/)
 — what each shows and does.
 
 ## Users

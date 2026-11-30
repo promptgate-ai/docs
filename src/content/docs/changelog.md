@@ -12,6 +12,137 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+Operations from the outside, and a guard on what models answer. The
+Management API serves PromptGate's state and changes as JSON over HTTP
+(the same tools as MCP, with OpenAPI 3.1 and If-Match), traces, metrics
+and logs go to any OpenTelemetry collector, and request content in the
+log is encrypted. The `commands` guard refuses answers that would make
+a coding agent download and run code — on by default — and `promptgate
+model check` finds poisoned GGUF files before they run. Two more pgfuzz
+stages, for the Management API and webhooks, found an If-Match race and
+control characters in key names, both fixed. On the request path v0.10
+measures like v0.9.2 (release run).
+
+### Added
+
+- Request content in the log is encrypted. With `logging.bodies: true`,
+  every request as the provider got it and its answer are compressed
+  and sealed with AES-256-GCM before they are written, keyed from the
+  secret key — a copy of `promptgate.db` reveals none of it. The web UI
+  and `promptgate replay` decrypt it; numbers stay readable, so stats
+  and budgets are as fast as before. Content stored before is encrypted
+  in the background on the first start, and the pages that held it are
+  overwritten. Request log schema v18
+  ([encrypted request content](/configuration/#encrypted-request-content)).
+- Management API: PromptGate's state as JSON over HTTP at
+  `/control/v1` — stats, logs (in pages), budgets, anomalies, config,
+  endpoints, keys, APIs, OAuth connections — for scripts and dashboards.
+  It serves the MCP control tools, so it has their access rule: a `pg_`
+  key with `control: read` reads; with `control: write` it also changes
+  things — `POST /control/v1/key-create`, `limit-set`, `budget-set` and
+  the other actions — through the web UI's checked path into the audit
+  trail as `api:<key>`. `ETag` / `If-Match` keep two scripts from
+  overwriting each other. One error shape, typed and strict parameters;
+  `surfaces.management.mount` moves it. The whole API as OpenAPI 3.1 at
+  `/control/v1/openapi.json`, and a reference of every field, generated
+  from the API so it can't drift
+  ([Management API](/management-api/)).
+- OpenTelemetry: with `telemetry.otlp.endpoint` set, every
+  request — model, MCP, API Gateway — becomes a span sent over
+  OTLP/HTTP (protobuf or JSON, gzipped) to a collector or any OTLP
+  backend, with the GenAI conventions (`gen_ai.request.model`,
+  `gen_ai.usage.*`), cost, key, end user, fallback and guardrail
+  findings; 5xx are error spans. A request with a W3C `traceparent`
+  joins the caller's trace, and every provider call — each fallback
+  attempt too — is a client span whose `traceparent` the provider gets;
+  the API Gateway passes the trace on to its APIs. The Prometheus
+  metrics are pushed as OTLP metrics (same names, no open port needed),
+  and with `logs.enabled` every request is a log record linked to its
+  span — the path into a SIEM or warehouse; each signal can be turned
+  off. `promptgate_otlp_items_total` counts the export. Sampling, headers
+  from the environment; batched, retried and dropped rather than
+  slowing a request. PromptGate's own encoder — no OpenTelemetry SDK — checked
+  against the OpenTelemetry Collector (`scripts/otlp-collector.sh`)
+  ([telemetry](/telemetry/)).
+- `commands` guard: reads what the model *answers* — text and tool
+  calls in OpenAI Chat, Responses (Codex), Completions and Anthropic
+  Messages (Claude Code), buffered and streamed — for commands that
+  download and run code, write a program to Temp and start it, encoded
+  or hidden PowerShell, reverse shells, Defender exclusions, autostart
+  entries and abused Windows tools, also obfuscated. `block` answers 422
+  in the client's format before the agent sees anything; a stream is
+  held only until its first 160 bytes are checked (1 KB when they hold a
+  word a command starts with, to its end once it calls a tool), so
+  ordinary answers flow almost at once; prose is checked in about 12 µs
+  per KB. On in `recommended` and
+  `strict`; `allow` lets trusted installers through. Prompted by
+  poisoned GGUF models whose chat template made every reply start with
+  a PowerShell command ([agent safety](/agent-safety/),
+  [commands in answers](/guard-commands/)).
+- Quality gate: two more pgfuzz stages, `commands` (900 commands in
+  answers through an echo model — text, tool calls, streams split six
+  characters per event, obfuscated) and `commands-benign` (ordinary
+  answers with commands must pass), and `admin` and `webhooks` for the
+  Management API and webhook deliveries; 30 stages
+  ([quality gate](/quality-gate/)). Their first run found commands
+  in tool-call arguments slipping through (JSON-escaped quotes and
+  backslashes) and four unknown phrasings; the guard now reads escaped
+  text resolved too.
+- `promptgate model check <file.gguf>`: reads a GGUF file's header
+  without running it and reports data after the last tensor (where that
+  campaign hid a Windows stealer) and chat templates with commands, URLs
+  or base64; exit 1 when something is found.
+- Control tools for webhooks and the audit trail — `webhooks`,
+  `webhook_deliveries` (paged, one with its event), `audit` (by actor,
+  action, time, paged), `webhook_test`, `webhook_redeliver` (audited) —
+  in MCP and the Management API (`/control/v1/audit` …).
+- Web UI: a Webhooks page (Observability) — state, queue and 24-hour
+  numbers per webhook, send a test, redeliver what failed, every
+  delivery with its event and the receiver's answer — running the
+  control tools, audited as `ui:<user>`; the Settings page shows where
+  telemetry goes and what each signal sent, dropped and gave up.
+- MCP control tools describe their answers (`outputSchema`); a test
+  checks every answer against it.
+- `promptgate logs show <id>`: one request with what the provider got
+  and answered, decrypted; `--json` for scripts.
+
+### Fixed
+
+- Management API: changes sent at once with the same `If-Match` could
+  all get through — the version check and the change now run one action
+  at a time, so exactly one wins and the others get 412 (found by
+  pgfuzz `admin`).
+- Key names with line breaks, NUL or invisible characters were taken;
+  they would forge or hide text in logs, the audit trail and metrics.
+  Names are now refused with control and format characters, spaces at
+  either end, or more than 128 characters — on every path (config,
+  keys file, CLI, web UI, MCP, API).
+- Started as a service (launchd, systemd, Windows), a gateway that
+  failed — its port taken, the config broken — stayed running without
+  serving anything and without a word. It now prints why and exits 1,
+  so the service manager restarts it.
+
+### Changed
+
+- The first start after the update builds an index on the request log
+  for the encryption of older content: about 2.5 s for 3 million
+  requests, once; starts after it take as long as before.
+- A key can't revoke itself through the control tools, so an automation
+  can't lock itself out.
+- `oauth_connections` names its fields in snake_case (`expires_at`)
+  like every other control tool.
+- The request log and its `-wal` / `-shm` files are readable by their
+  owner only (0600); SQLite created them 0644 before, and files from
+  older versions are tightened on start. A request log directory others
+  can list is reported in the log.
+- The BSL Additional Use Grant also names central configuration and
+  management of many PromptGate instances (distributing configs,
+  monitoring or auditing them in one place) as what a hosted offering
+  may not compete with. Running PromptGate yourself — for your own
+  company, at any size — stays allowed, as before.
+
 ## [0.9.2] - 2026-11-26
 
 One more question on the first start, so PromptGate can stay running:
@@ -92,162 +223,9 @@ providers. Nothing changes on the request path.
 - Docs: the quality gate page lists all 26 stages (the MCP and API
   Gateway stages were missing); links to pgfuzz go to its docs page.
 
-## [0.9.0] - 2026-11-25
-
-The operations release, and the one to start with: `promptgate start`
-on a fresh machine asks six questions, writes a config with
-protection on — secrets masked, personal data redacted and restored,
-prompt injection refused, a daily budget per key — points Claude Code
-and Codex at the gateway and keeps it running in the background. For
-the people who run it, every change and every incident becomes an
-event: a hash-chained audit trail that shows when an entry was edited
-or removed, and signed webhooks that take events to a chat channel, a
-pager or a SIEM, queued durably and retried for two days. Guardrails
-read their words, networks and phrases from files and URLs, and the
-keyword guard finds 20,000 of them as fast as a handful.
-
-### Added
-
-- Operational events ([events](/events/)), the base of v0.9's
-  webhooks: one catalogue (`promptgate events`) with a stable payload
-  (`type`, `id`, `timestamp`, `data`).
-  - Runtime events: `budget.warning` at 80 % and `budget.exceeded`,
-    once per scope, limit and period; `limit.exceeded` and
-    `guardrail.blocked`, the first per bucket (or key and guard) and
-    minute, later ones counted in `repeated`.
-  - Health events: `anomaly.detected`/`resolved`;
-    `provider.failing`/`recovered` (5 failures in a row, fallbacks
-    included; 429 and local refusals don't count);
-    `mcp.server_down`/`up` (unreachable, failed start, crash);
-    `oauth.needs_reconnect`; `log.dropped`.
-  - Publishing never blocks: bounded queues per listener, drops
-    counted. Error texts lose URL query strings, and end-user ids never
-    appear in `limit.exceeded`.
-  - Metrics `promptgate_events_total{type}` and
-    `promptgate_events_dropped_total{subscriber}`.
-- Hash-chained audit trail ([audit trail](/audit/)): every entry
-  signed with HMAC-SHA256 over its fields and the previous entry's MAC,
-  keyed from the secret key (`PROMPTGATE_SECRET_KEY` / `secret.key`), in
-  the request log database (schema v16, table `audit`). An edited,
-  deleted, inserted or reordered entry breaks the chain. One writer for
-  the web UI (`ui:<user>`), the command line (`cli`), the MCP control
-  plane (`mcp:<key>`) and the gateway, and every entry is published as an
-  event under its action.
-  - Actions follow the event catalogue (`key.created`,
-    `config.changed`, `auth.login_failed`, …).
-  - The web UI's v0.8 entries move over as *legacy* and are signed by
-    the first write after the upgrade.
-  - `audit.retention` (minimum `1d`) deletes old entries daily and
-    leaves a signed `audit.pruned` marker, so the chain still verifies.
-  - The UI's audit page filters by actor and shows each entry's number.
-- `promptgate audit list | verify | export` ([audit trail](/audit/#command-line)):
-  - `verify` walks the chain, prints the head and exits 1 at the first
-    bad entry.
-  - `export` writes every field, the chain's included, as JSON lines or
-    CSV. CSV cells are guarded against spreadsheet formulas, and an
-    existing file is never overwritten.
-  - Filters: `--since` and `--until` (duration, date or RFC 3339),
-    `--actor`, `--action key.*`.
-- The web UI's audit page shows the chain's state (intact with its head,
-  broken at an entry, or not signed yet) and exports the filtered
-  entries as CSV or JSONL.
-- Exports are recorded as `audit.exported`.
-- Webhooks ([webhooks](/webhooks/)): `webhooks.<name>` sends the
-  events it subscribes to (`budget.*`, `*`, …) to a URL, signed per
-  Standard Webhooks (`webhook-id`, `webhook-timestamp`,
-  `webhook-signature`; `whsec_` secrets or 24+ bytes).
-  - Durable queue in the request log (schema v17), delivered in order
-    per webhook, retried after 30 s up to 24 h, 10 attempts (about two
-    days); `410` gives up, redirects aren't followed, the same
-    `webhook-id` on every retry.
-  - SSRF-checked like the API Gateway (`private: true` for receivers on
-    a private network); at most 10,000 waiting deliveries per webhook;
-    finished ones kept 30 days with status and the first 2 KB of the
-    answer.
-  - `promptgate webhooks list` (state ok / failing / idle / disabled,
-    waiting, delivered and given up in 24 h), `test <webhook>` (a signed
-    `webhook.test` now, exit 1 unless 2xx), `deliveries` (filters,
-    `--id` with the event and the answer), `redeliver <id>… | --failed
-    <webhook>` (audited as `webhook.redelivered`); metrics
-    `promptgate_webhook_deliveries_total{webhook,result}` and
-    `promptgate_webhook_pending{webhook}`; a receiver example in Go.
-
-- **First start sets everything up** ([first start](/install/#first-start)):
-  `promptgate start` without a config asks six questions — provider,
-  API key, protection, a `pg_` key with a daily budget, coding agents,
-  background service — then runs. `setup` asks the same; `setup --yes`
-  takes `--protection`, `--budget`, `--connect`, `--service`.
-- Ready-made protection ([guardrails](/guardrails/#ready-made-protection)):
-  `recommended` (secrets masked, personal data redacted, prompt
-  injection blocked, token saver), `strict`, `log`, `off`. Without any
-  config file, `recommended` applies.
-- `promptgate connect claude-code|codex` sends the agent through
-  PromptGate by setting the base URL in its own config (backed up
-  first); `disconnect` undoes it, and `uninstall` offers to.
-- `start` names the active guardrails.
-- Guardrail lists from files and URLs ([lists](/guard-lists/)):
-  `lists` fills `keywords` words, `ip_allowlist` ranges,
-  `prompt_injection` phrases and `pii` allowed values. Files are
-  watched; URLs are fetched in the background (headers with `${ENV}`,
-  `refresh`, ETag), the last good copy kept and used across restarts,
-  `required` to refuse starting without one. Events `list.updated` and
-  `list.failed`; `promptgate lists [--check]`.
-
-### Changed
-
-- `keywords` finds all words in one pass: 20,000 words cost 3.3 µs per
-  2 KB request, where word-by-word search took half a millisecond.
-
-- The config `setup` writes has guardrails on (`recommended`) and,
-  with a `pg_` key, a daily budget of $20 per key. Before, every
-  guardrail was commented out: a fresh install only logged. Configs
-  already written keep what they have. Started without any config file
-  (a container without one), PromptGate now applies `recommended`;
-  before, it applied no guardrails.
-- `setup` no longer asks for the listen address (`--listen` sets it).
-- The command line now records its changes in the audit trail:
-  `keys create/revoke/enable/delete`, `oauth connect/refresh/disconnect/prune`,
-  `mcp import --write` and the key `mcp setup` creates. Before, only
-  `ui users` and `ui passwd` were recorded.
-- Control-plane changes are recorded under the tool's action
-  (`key.created`), with the agent as `mcp:<key>`. Before, the action
-  carried an `mcp_` prefix.
-- Audit entries become events in the running gateway, which reads new
-  entries every second, so changes made by `promptgate` commands in
-  another process reach webhooks too. Before, only the process that
-  wrote an entry published it.
-
-### Fixed
-
-- A web UI save could reload the config twice. When the file watcher
-  noticed the write before the UI's reload request arrived, both
-  reloaded. A reload now happens only when the files changed since the
-  last successful one. SIGHUP still always reloads.
-  The watcher test now writes files the way the UI does (temp file and
-  rename). Before, the watcher could read a half-written file under
-  load and reload once more.
-- Publishing a release could leave `latest/checksums.txt` missing on
-  install.promptgate.dev, so `install.sh` failed for the latest
-  version: the upload synced `latest/` with `--delete`, which against R2
-  removed the file it had just uploaded. `latest/` is now copied.
-- The request log could drop rows with `database is locked
-  (SQLITE_BUSY)` while another process wrote to the same database (the
-  command line, the web UI, the webhook queue). SQLite's settings
-  (`busy_timeout` among them) were applied to one pooled connection
-  only, and a transaction that read before it wrote failed at once when
-  another writer came in between. Every connection now gets the
-  settings, and transactions take the write lock when they begin.
-
-### Performance
-
-Release run against v0.8.1, same config, every feature on: the proxy
-path measures the same (0.09 ms at the median at one client, 0.26 ms
-at 16, about 55,000 req/s), with or without a 10,000-entry keyword
-list; starting takes 41–59 ms, RSS 52–60 MB — see
-bench/results.
-
 ## Earlier releases
 
+- [0.9.0](/changelog/v0-9/) — operations: audit chain, webhooks, first-run wizard, guardrail lists
 - [0.8.x](/changelog/v0-8/) — the API Gateway and OAuth connections; 0.8.1 Claude subscriptions through passthrough
 - [0.7.x](/changelog/v0-7/) — the MCP gateway
 - [0.6.x](/changelog/v0-6/)
@@ -257,7 +235,8 @@ bench/results.
 - [0.2.x](/changelog/v0-2/)
 - [0.1.x](/changelog/v0-1/)
 
-[Unreleased]: https://github.com/promptgate-ai/promptgate/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/promptgate-ai/promptgate/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/promptgate-ai/promptgate/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/promptgate-ai/promptgate/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/promptgate-ai/promptgate/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/promptgate-ai/promptgate/compare/v0.8.1...v0.9.0
