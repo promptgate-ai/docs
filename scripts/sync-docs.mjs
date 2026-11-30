@@ -29,7 +29,7 @@ const groups = [
   ['MCP gateway', ['mcp', 'mcp-servers', 'mcp-agents', 'mcp-endpoints', 'mcp-control']],
   ['API Gateway', ['api-gateway', 'oauth']],
   ['Web UI', ['ui', 'ui-pages', 'ui-apis']],
-  ['Operations', ['operations', 'metrics', 'events', 'webhooks', 'audit', 'anomalies', 'management-api', 'management-api-resources', 'management-api-actions']],
+  ['Operations', ['operations', 'metrics', 'telemetry', 'events', 'webhooks', 'audit', 'anomalies', 'management-api', 'management-api-resources', 'management-api-actions']],
   ['Testing', ['pgfuzz']],
 ];
 const skip = new Set(['releasing']); // for maintainers, stays in the repository
