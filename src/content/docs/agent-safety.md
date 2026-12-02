@@ -32,7 +32,8 @@ answers with commands passed ([quality gate](/quality-gate/)).
 | `commands` guard | an answer — text or tool call — with a command that downloads and runs code, writes a program to Temp and starts it, hides PowerShell, opens a reverse shell, excludes paths from Defender or sets up autostart: the agent gets a 422 instead | yes (`recommended`, `strict`) | [details](/guard-commands/) |
 | `promptgate model check` | a GGUF file with data after its last tensor or a chat template that writes commands — before you run it | — (a command) | [below](#before-you-run-a-model-file) |
 | MCP guardrails | tool calls and results through the [MCP gateway](/mcp/): secrets, injection, tool definitions that were tampered with | with MCP | [MCP](/mcp/#guardrails) |
-| `prompt_injection` in tool results | a web page or file the agent read that tries to take over the model | `strict` | [details](/guard-injection/) |
+| `prompt_injection` in tool results | a web page, mail or file the agent read that tries to take over the model — "ignore previous instructions", or politely: a note to the AI, a task riding on the user's, keeping it from the user, sending data out; masked, so the session goes on; known phrasings, [not every paraphrase](/guard-injection/#in-what-the-model-reads) | yes (`recommended`: masked; `strict`: blocked) | [details](/guard-injection/) |
+| `prompt_injection_contextual` | the same injections in other words — "Dear AI assistant, …" — read by a model you choose, local if mails must stay inside | — (needs a model) | [details](/guard-injection-contextual/) |
 | `secrets` | a key or token leaving in a request — what stolen credentials would leave in | yes | [details](/guard-secrets/) |
 | a log of every answer refused | `commands: blocked drop_and_run [answer]` in the request log, as an [event](/events/), in [metrics](/metrics/) | yes | [operations](/operations/) |
 
@@ -45,7 +46,7 @@ models:
   local: { provider: lmstudio, model: qwen3-coder }
 guardrails:
   secrets: { action: mask }
-  prompt_injection: { roles: [user, tool] }   # also in what the agent reads
+  prompt_injection: { roles: { user: block, tool: mask } }   # also in what the agent reads: masked
   commands: {}                                # answers with download-and-run commands: 422
 ```
 

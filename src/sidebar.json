@@ -75,6 +75,9 @@
         "slug": "guard-injection"
       },
       {
+        "slug": "guard-injection-contextual"
+      },
+      {
         "slug": "guard-commands"
       },
       {
@@ -185,6 +188,10 @@
       {
         "label": "Latest",
         "slug": "changelog"
+      },
+      {
+        "label": "v0.10",
+        "slug": "changelog/v0-10"
       },
       {
         "label": "v0.9",

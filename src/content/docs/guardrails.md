@@ -19,7 +19,8 @@ find, or just record it.
 | `time_window` | admits requests during set hours only, per weekday and time zone | 403 | [details](/guard-access/#time_window) |
 | `keywords` | refuses words and phrases you name — codenames, customers, projects | `block`, user content | [below](#keywords) |
 | `length` | bounds the characters of one request | `block` | [below](#length) |
-| `prompt_injection` | "ignore previous instructions", role assumption, system-prompt leaks, chat-template tokens — English and German | `block`, user content | [details](/guard-injection/) |
+| `prompt_injection` | "ignore previous instructions", role assumption, system-prompt leaks, chat-template tokens; in tool results and attachments also notes addressed to the AI, hidden tasks, hiding from the user, sending data out — English and German | `block`, user content | [details](/guard-injection/) |
+| `prompt_injection_contextual` | injections in tool results and attachments however they are phrased — found by a model you choose | `mask`, tool results and attachments | [details](/guard-injection-contextual/) |
 | `secrets` | API keys, tokens, private keys, connection-string passwords (PromptGate rules + 221 gitleaks formats) | `block`, all roles | [details](/guard-secrets/) |
 | `pii` | e-mail, phone, IBAN, credit card, SSN, IP address — with checksums | `mask`, all roles | [details](/guard-pii/) |
 | `pii_contextual` | names, postal addresses, dates of birth and kinds you describe — found by a model you choose | `mask`, user content | [details](/guard-pii-contextual/) |
@@ -32,13 +33,11 @@ For all of them:
 - **[Actions](#actions)** — `block` (422, nothing reaches the provider),
   `mask`, `redact` (the answer gets the [original back](#reversible-redaction)) or `log`.
 - **[Lists](/guard-lists/)** — keywords, IP allow and deny lists, your
-  own injection phrases and PII exceptions from text files or URLs,
-  fetched again while the gateway runs.
+  own injection phrases and PII exceptions from text files or URLs, fetched again while the gateway runs.
 - **[Scopes](#scopes)** — other rules per model alias, AI Gateway
   endpoint, MCP server, API and `pg_` key.
 - **[Roles](#settings-every-guard-has)** — which parts of a request a guard reads.
-- **Every surface** — the LLM proxy, [AI Gateway endpoints](/endpoints/),
-  [MCP](/mcp/#guardrails) tool calls and results, the [API Gateway](/api-gateway/#guardrails).
+- **Every surface** — the LLM proxy, [AI Gateway endpoints](/endpoints/), [MCP](/mcp/#guardrails) tool calls and results, the [API Gateway](/api-gateway/#guardrails).
 - **[Ready-made levels](#ready-made-protection)** to start from.
 
 Everything in one config:
@@ -62,6 +61,7 @@ guardrails:
     action: redact                               # restored in the answer
     allow: ["@acme.com"]
   pii_contextual: { provider: openai, model: gpt-4o-mini }
+  prompt_injection_contextual: { provider: openai, model: gpt-4o-mini }
   token_saver: {}
   attachments: { unreadable: block }
 
@@ -85,7 +85,7 @@ can then tune guard by guard:
 
 | level | secrets | personal data | prompt injection | also |
 |---|---|---|---|---|
-| `recommended` | mask | redact (restored in answers) | block, in your prompts | token saver; commands in answers blocked |
+| `recommended` | mask | redact (restored in answers) | block in your prompts, mask in tool results | token saver; commands in answers blocked |
 | `strict` | block | mask | block, in tool results too | token saver, unreadable files refused, commands in answers blocked |
 | `log` | log | log | log | token saver and commands as a dry run |
 | `off` | — | — | — | |
@@ -94,7 +94,9 @@ can then tune guard by guard:
 agent that read a `.env` file keeps that tool result in its history and
 sends it with every later request, so a block would stop the whole
 session. Masked, the provider sees `[GITHUB_PAT]` and the session goes
-on.
+on. For the same reason, an injection in a page or file the agent read
+is masked there — the instruction is replaced by `[IGNORE_PREVIOUS]`,
+`[ADDRESSED_TO_AI]` … — while one in your own prompt is refused.
 
 Without any config file, PromptGate applies `recommended`. A config file
 without a `guardrails:` section has none.
@@ -159,7 +161,7 @@ client receives  Dear ana@firma.de, …
 |---|---|---|
 | `enabled` | `true` | `false` turns the guard off in this scope |
 | `action` | per guard | `block`, `mask` or `log`, where supported |
-| `roles` | per guard | whose content the guard reads: `user`, `assistant`, `system`, `tool` |
+| `roles` | per guard | whose content the guard reads: `user`, `assistant`, `system`, `tool` — a list, or a mapping to one action per role: `{ user: block, tool: mask }` |
 
 Roles come from the request itself: a message's `role` (wherever it
 stands in the message, also after `content`), the top-level
@@ -173,6 +175,13 @@ including tool results — where a `.env` file an agent just read ends up.
 
 Ids, model names and tool definitions are never read; attachments are
 read as described under [`attachments`](#attachments).
+
+With a mapping — `prompt_injection: { roles: { user: block, tool: mask } }`
+— each role gets its own action: refuse an injection the user typed,
+but mask one in a page the agent fetched, where a refusal would stop
+the session (the tool result stays in its history). A role's action
+wins over `action`; a scope that sets `roles` as a list replaces the
+mapping, so `{ action: log, roles: [user, tool] }` makes a dry run.
 
 ## Scopes
 
