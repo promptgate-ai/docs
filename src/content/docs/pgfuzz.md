@@ -29,8 +29,9 @@ brew install promptgate-ai/tap/pgfuzz        # macOS, Linux
 
 Or download the archive for your platform from
 `https://install.promptgate.dev/pgfuzz/<version>/` — for example
-`pgfuzz_v0.1.0_linux_amd64.tar.gz`, next to `checksums.txt` — or build it
-yourself (see [Build](#build)).
+`pgfuzz_v0.2.0_linux_amd64.tar.gz`, next to `checksums.txt` and the
+software bill of materials `pgfuzz.cdx.json` (CycloneDX 1.6) — or build
+it yourself (see [Build](#build)).
 
 ## Why
 
@@ -283,6 +284,13 @@ go build ./cmd/pgfuzz
 ```
 
 Releases (a tag `v*`) build darwin arm64+amd64, linux amd64+arm64 and windows amd64, publish them to install.promptgate.dev/pgfuzz/ and update the Homebrew cask.
+
+## Contributing
+
+Corpora, carriers and probes are welcome — see
+CONTRIBUTING.md; contributions need a signed
+CLA. Vulnerabilities go to security@promptgate.dev
+(SECURITY.md).
 
 ## License
 
