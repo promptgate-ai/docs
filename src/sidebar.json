@@ -63,6 +63,9 @@
         "slug": "agent-safety"
       },
       {
+        "slug": "agent-permissions"
+      },
+      {
         "slug": "guard-secrets"
       },
       {

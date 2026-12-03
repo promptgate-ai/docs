@@ -25,6 +25,7 @@ the [MCP gateway](/mcp/#what-the-mcp-gateway-can-do) page.
 | `timeout` | `60s` | one call, start of a program included |
 | `tools.allow` | all | the tools served, by the server's own names; patterns like `list_*` |
 | `tools.deny` | — | tools never served; wins over `allow` |
+| `classify` | from annotations | what tools do — `read`, `write`, `delete` — for keys' [access levels](/agent-permissions/), where the server's annotations are missing or wrong |
 | `disabled` | `false` | keep the entry, serve nothing from it |
 
 A server has either `url` or `command`. Names are lowercase letters,
