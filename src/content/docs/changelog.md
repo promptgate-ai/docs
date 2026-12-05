@@ -12,6 +12,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Every release publishes `releases.json` next to `version.json` on
+  install.promptgate.dev, and `version.json` carries a one-line
+  `headline`: both from `docs/releases.yaml`, so promptgate.dev shows a
+  new release without a deploy of its own
+  (releasing).
+- The `.deb`, `.rpm` and `.apk` packages are published on
+  install.promptgate.dev too, in the version folder and in `latest/`
+  under names without the version (`promptgate_amd64.deb`,
+  `promptgate.x86_64.rpm`, `promptgate_x86_64.apk`), so they install
+  without GitHub; the docs name the command for each package manager
+  ([install](/install/#linux-packages)).
+- `promptgate.sh`, the short install address:
+  `curl -fsSL https://promptgate.sh | sh` and
+  `irm https://promptgate.sh/ps1 | iex` serve the same scripts as
+  install.promptgate.dev, which stays the home of every release
+  ([install](/install/)).
+
 ## [0.12.2] - 2026-12-03
 
 PromptGate reads PDFs itself now, and says what it is made of. The own

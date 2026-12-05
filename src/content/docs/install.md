@@ -11,10 +11,12 @@ arm64). Pick any of these:
 ## Install script (Linux, macOS)
 
 ```bash
-curl -fsSL https://install.promptgate.dev/install.sh | sh
+curl -fsSL https://promptgate.sh | sh
 ```
 
-Downloads the binary for your platform, verifies its SHA-256 against
+`promptgate.sh` is the short address of
+`https://install.promptgate.dev/install.sh`; both serve the same script.
+It downloads the binary for your platform, verifies its SHA-256 against
 `checksums.txt` and installs it to `/usr/local/bin` (if writable) or
 `~/.local/bin`. When that directory isn't on your PATH yet, the script
 adds it to your shell's profile — `~/.zshrc`, `~/.bashrc`
@@ -31,8 +33,10 @@ and tells you how to use it in the open terminal.
 ## Windows (PowerShell)
 
 ```powershell
-irm https://install.promptgate.dev/install.ps1 | iex
+irm https://promptgate.sh/ps1 | iex
 ```
+
+(the same as `https://install.promptgate.dev/install.ps1`)
 
 Installs to `%LOCALAPPDATA%\Programs\promptgate` and adds it to your user
 PATH, and to the PATH of the open PowerShell, so `promptgate` works at once.
@@ -60,7 +64,30 @@ user.
 
 ## Linux packages
 
-`.deb`, `.rpm` and `.apk` packages are attached to every release.
+Every release has `.deb`, `.rpm` and `.apk` packages for amd64 and arm64,
+at `https://install.promptgate.dev/<tag>/` and under names without the
+version in `https://install.promptgate.dev/latest/`. They install the
+binary to `/usr/bin/promptgate`; the signed `checksums.txt` lists them.
+
+```bash
+# Debian, Ubuntu (arm64: promptgate_arm64.deb)
+curl -fsSLO https://install.promptgate.dev/latest/promptgate_amd64.deb
+sudo apt install ./promptgate_amd64.deb
+
+# Fedora, RHEL, Rocky, Alma (arm64: promptgate.aarch64.rpm)
+sudo dnf install https://install.promptgate.dev/latest/promptgate.x86_64.rpm
+
+# Alpine (arm64: promptgate_aarch64.apk)
+wget https://install.promptgate.dev/latest/promptgate_x86_64.apk
+sudo apk add --allow-untrusted ./promptgate_x86_64.apk
+```
+
+The packages are not signed with a package key yet: `dnf` installs them
+with a warning, and `apk` needs `--allow-untrusted`. A plain `rpm -i`
+refuses unsigned packages from RPM 6 on (Fedora 45) — use `dnf`, or
+check the file against `checksums.txt` and add `--nosignature`.
+`promptgate update` leaves package installs to the package manager:
+install the next package the same way.
 
 ## Direct download
 
